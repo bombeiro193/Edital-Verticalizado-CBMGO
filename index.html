@@ -79,6 +79,18 @@
     .collapse-icon {
       transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
+    .folder-tab-btn {
+      transition: all 0.16s ease;
+    }
+    .folder-tab-btn.active {
+      background-color: #7f1d1d;
+      color: #ffffff;
+      border-color: #7f1d1d;
+    }
+    .folder-tab-btn.active span:last-child {
+      background-color: #f59e0b;
+      color: #111827;
+    }
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 min-h-screen">
@@ -593,6 +605,8 @@
     let state = {};
     let subjectsList = [];
     let activeTab = localStorage.getItem(ACTIVE_TAB_KEY) || 'constitucional';
+    let activeFolderBySubject = {};
+    let subjectFoldersById = {};
     let editorSelectedSubjectId = null;
 
     let collapsedSubjects = {};
@@ -754,15 +768,48 @@
         .map((s, idx) => ({
           id: String(s.id || ('subj_' + idx)),
           title: String(s.title || ('Matéria ' + (idx + 1))),
+          folders: Array.isArray(s.folders)
+            ? Array.from(new Set(s.folders.map((f) => String(f || '').trim()).filter(Boolean)))
+            : [],
           topics: Array.isArray(s.topics)
             ? s.topics
                 .filter((t) => t && typeof t === 'object')
                 .map((t, tIdx) => ({
                   id: String(t.id || ('top_' + idx + '_' + tIdx)),
-                  title: String(t.title || ('Tópico ' + (tIdx + 1)))
+                  title: String(t.title || ('Tópico ' + (tIdx + 1))),
+                  folder: String(t.folder || '').trim()
                 }))
             : []
         }));
+    }
+
+    function getSubjectFolders(subject) {
+      if (!subject) return [];
+      const set = new Set(Array.isArray(subject.folders) ? subject.folders : []);
+      (subject.topics || []).forEach((t) => {
+        if (t.folder && String(t.folder).trim()) {
+          set.add(String(t.folder).trim());
+        }
+      });
+      return Array.from(set);
+    }
+
+    function ensureSubjectFolderExists(subject, folderName) {
+      const clean = String(folderName || '').trim();
+      if (!subject || !clean) return '';
+      if (!Array.isArray(subject.folders)) subject.folders = [];
+      if (!subject.folders.includes(clean)) {
+        subject.folders.push(clean);
+      }
+      return clean;
+    }
+
+    function getActiveFolder(subjectId) {
+      return activeFolderBySubject[subjectId] || '__ALL__';
+    }
+
+    function setActiveFolder(subjectId, folderKey) {
+      activeFolderBySubject[subjectId] = folderKey || '__ALL__';
     }
 
     async function syncAccountToCloud() {
@@ -1130,6 +1177,8 @@
 
           <div class="subject-body">
             <div class="subject-body-inner">
+              <div id="folders-bar-${subject.id}" class="bg-stone-50 border-b border-stone-200 px-4 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2"></div>
+
               <div class="bg-amber-50/70 border-b border-stone-200 px-5 py-1.5 flex items-center justify-between text-[11px] text-slate-600">
                 <span>Arraste pelo ícone <strong class="text-slate-800">⋮⋮</strong> para reordenar os conteúdos na ordem desejada</span>
                 <button type="button" data-quick-add-topic="${subject.id}" class="font-bold text-red-800 hover:underline cursor-pointer">
@@ -1261,10 +1310,88 @@
       updateStats();
     }
 
+    function renderSubjectFoldersBar(subject) {
+      const bar = document.getElementById(`folders-bar-${subject.id}`);
+      if (!bar) return;
+
+      const folders = getSubjectFolders(subject);
+      const currentFolder = getActiveFolder(subject.id);
+
+      // Se a pasta selecionada não existe mais, volta para __ALL__
+      if (currentFolder !== '__ALL__' && currentFolder !== '__NONE__' && !folders.includes(currentFolder)) {
+        setActiveFolder(subject.id, '__ALL__');
+      }
+      const activeF = getActiveFolder(subject.id);
+
+      const hasUnfoldered = subject.topics.some((t) => !(t.folder && String(t.folder).trim()));
+
+      let htmlTabs = `<div class="flex flex-wrap items-center gap-1.5">`;
+      htmlTabs += `
+        <button type="button" data-folder-key="__ALL__" class="folder-tab-btn ${activeF === '__ALL__' ? 'active' : 'bg-white text-slate-700 border-stone-200 hover:border-red-300'} text-xs font-bold px-3 py-1.5 rounded-lg border flex items-center gap-1.5 cursor-pointer">
+          <span>Todos</span>
+          <span class="text-[11px] font-extrabold px-1.5 py-0.2 rounded-full bg-stone-200 text-slate-700">${subject.topics.length}</span>
+        </button>
+      `;
+
+      folders.forEach((fName) => {
+        const count = subject.topics.filter((t) => (t.folder || '').trim() === fName).length;
+        const isAct = activeF === fName;
+        htmlTabs += `
+          <button type="button" data-folder-key="${escapeHtml(fName)}" class="folder-tab-btn ${isAct ? 'active' : 'bg-white text-slate-700 border-stone-200 hover:border-red-300'} text-xs font-bold px-3 py-1.5 rounded-lg border flex items-center gap-1.5 cursor-pointer">
+            <span>📁 ${escapeHtml(fName)}</span>
+            <span class="text-[11px] font-extrabold px-1.5 py-0.2 rounded-full bg-stone-200 text-slate-700">${count}</span>
+          </button>
+        `;
+      });
+
+      if (hasUnfoldered && folders.length > 0) {
+        const noneCount = subject.topics.filter((t) => !(t.folder || '').trim()).length;
+        const isActNone = activeF === '__NONE__';
+        htmlTabs += `
+          <button type="button" data-folder-key="__NONE__" class="folder-tab-btn ${isActNone ? 'active' : 'bg-white text-slate-700 border-stone-200 hover:border-red-300'} text-xs font-bold px-3 py-1.5 rounded-lg border flex items-center gap-1.5 cursor-pointer">
+            <span>Sem pasta</span>
+            <span class="text-[11px] font-extrabold px-1.5 py-0.2 rounded-full bg-stone-200 text-slate-700">${noneCount}</span>
+          </button>
+        `;
+      }
+
+      htmlTabs += `</div>`;
+
+      const rightControls = `
+        <button type="button" data-create-folder-btn="${subject.id}" class="text-xs font-extrabold text-red-800 hover:text-red-950 bg-red-50 hover:bg-red-100 border border-red-200 px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+          + Nova Pasta / Aba
+        </button>
+      `;
+
+      bar.innerHTML = htmlTabs + rightControls;
+
+      bar.querySelectorAll('[data-folder-key]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setActiveFolder(subject.id, btn.getAttribute('data-folder-key'));
+          renderSubjectList(subject.id);
+        });
+      });
+
+      const createFolderBtn = bar.querySelector('[data-create-folder-btn]');
+      if (createFolderBtn) {
+        createFolderBtn.addEventListener('click', () => {
+          const folderName = prompt(`Nome da pasta/aba dentro de "${subject.title}" (ex: Ortografia Oficial, Morfologia):`);
+          if (!folderName || !folderName.trim()) return;
+          const clean = ensureSubjectFolderExists(subject, folderName);
+          setActiveFolder(subject.id, clean);
+          saveAllData();
+          renderSubjectList(subject.id);
+        });
+      }
+    }
+
     function renderSubjectList(subjectId) {
       const subject = getSubjectById(subjectId);
       const container = document.getElementById(`list-${subjectId}`);
       if (!subject || !container) return;
+
+      renderSubjectFoldersBar(subject);
+      const activeF = getActiveFolder(subjectId);
 
       container.innerHTML = '';
 
@@ -1284,12 +1411,41 @@
         return;
       }
 
-      let dragSrcIndex = null;
+      const visibleEntries = subject.topics
+        .map((topic, originalIndex) => ({ topic, originalIndex }))
+        .filter(({ topic }) => {
+          const f = (topic.folder || '').trim();
+          if (activeF === '__ALL__') return true;
+          if (activeF === '__NONE__') return !f;
+          return f === activeF;
+        });
 
-      subject.topics.forEach((topic, index) => {
+      if (visibleEntries.length === 0) {
+        container.innerHTML = `
+          <div class="p-6 text-center text-sm text-slate-500 space-y-2">
+            <p>Nenhum tópico nesta pasta no momento.</p>
+            <button type="button" data-reset-folder-view="${subject.id}" class="font-bold text-red-800 hover:underline cursor-pointer">
+              Ver todos os tópicos da matéria
+            </button>
+          </div>
+        `;
+        const resetViewBtn = container.querySelector('[data-reset-folder-view]');
+        if (resetViewBtn) {
+          resetViewBtn.addEventListener('click', () => {
+            setActiveFolder(subject.id, '__ALL__');
+            renderSubjectList(subject.id);
+          });
+        }
+        return;
+      }
+
+      let dragSrcOriginalIndex = null;
+
+      visibleEntries.forEach(({ topic, originalIndex: index }, displayIdx) => {
         const data = getTopicData(topic.id);
         const wrong = Math.max(0, data.done - data.correct);
         const pct = data.done > 0 ? Math.round((data.correct / data.done) * 100) : 0;
+        const topicFolder = (topic.folder || '').trim();
 
         const row = document.createElement('div');
         row.setAttribute('draggable', 'true');
@@ -1307,11 +1463,14 @@
             <span class="text-xs font-bold text-red-800 bg-red-100 border border-red-200 px-2 py-0.5 rounded mt-0.5 shrink-0">
               ${index + 1}
             </span>
-            <span class="text-sm font-medium leading-snug ${
-              data.reviewed ? 'text-slate-900 font-semibold' : 'text-slate-700'
-            }">
-              ${escapeHtml(topic.title)}
-            </span>
+            <div class="min-w-0">
+              <span class="text-sm font-medium leading-snug block ${
+                data.reviewed ? 'text-slate-900 font-semibold' : 'text-slate-700'
+              }">
+                ${escapeHtml(topic.title)}
+              </span>
+              ${topicFolder ? `<span class="inline-block mt-1 text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-200 px-2 py-0.2 rounded">📁 ${escapeHtml(topicFolder)}</span>` : ''}
+            </div>
           </div>
 
           <div class="md:col-span-2 flex items-center justify-between md:justify-center">
@@ -1380,12 +1539,11 @@
 
         // Eventos HTML5 Drag & Drop (Desktop)
         row.addEventListener('dragstart', (e) => {
-          // Evita iniciar drag se estiver interagindo com inputs
           if (e.target && ['INPUT', 'LABEL'].includes(e.target.tagName)) {
             e.preventDefault();
             return;
           }
-          dragSrcIndex = index;
+          dragSrcOriginalIndex = index;
           row.classList.add('dragging');
           e.dataTransfer.effectAllowed = 'move';
           e.dataTransfer.setData('text/plain', String(index));
@@ -1393,7 +1551,7 @@
 
         row.addEventListener('dragover', (e) => {
           e.preventDefault();
-          if (dragSrcIndex === null || dragSrcIndex === index) return;
+          if (dragSrcOriginalIndex === null || dragSrcOriginalIndex === index) return;
           e.dataTransfer.dropEffect = 'move';
           const rect = row.getBoundingClientRect();
           const midY = rect.top + rect.height / 2;
@@ -1412,11 +1570,11 @@
         row.addEventListener('drop', (e) => {
           e.preventDefault();
           row.classList.remove('drag-over-top', 'drag-over-bottom');
-          const fromIdx = dragSrcIndex !== null ? dragSrcIndex : parseInt(e.dataTransfer.getData('text/plain'), 10);
+          const fromIdx = dragSrcOriginalIndex !== null ? dragSrcOriginalIndex : parseInt(e.dataTransfer.getData('text/plain'), 10);
           if (!isNaN(fromIdx) && fromIdx !== index) {
             reorderTopicsInSubject(subjectId, fromIdx, index);
           }
-          dragSrcIndex = null;
+          dragSrcOriginalIndex = null;
         });
 
         row.addEventListener('dragend', () => {
@@ -1670,15 +1828,32 @@
         tRow.setAttribute('draggable', 'true');
         tRow.className = 'topic-row flex items-center gap-2 bg-stone-50 border border-stone-200 rounded-lg p-2';
 
+        const subjFolders = getSubjectFolders(selectedSubj);
+        const curTopicFolder = (topic.folder || '').trim();
+        let folderOptionsHtml = `<option value="">Sem pasta</option>`;
+        subjFolders.forEach((fName) => {
+          folderOptionsHtml += `<option value="${escapeHtml(fName)}" ${curTopicFolder === fName ? 'selected' : ''}>📁 ${escapeHtml(fName)}</option>`;
+        });
+        folderOptionsHtml += `<option value="__NEW__">+ Nova pasta...</option>`;
+
         tRow.innerHTML = `
           <span class="cursor-grab active:cursor-grabbing text-slate-400 hover:text-amber-600 px-1 font-bold select-none" title="Arraste para reordenar">⋮⋮</span>
           <span class="text-[11px] font-extrabold text-red-800 bg-red-100 px-1.5 py-0.5 rounded shrink-0">${tIdx + 1}</span>
-          <input
-            type="text"
-            value="${escapeHtml(topic.title)}"
-            data-edit-topic-index="${tIdx}"
-            class="flex-1 min-w-0 bg-white border border-stone-300 rounded px-2.5 py-1 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-700"
-          />
+          <div class="flex-1 min-w-0 flex flex-col sm:flex-row gap-1.5">
+            <input
+              type="text"
+              value="${escapeHtml(topic.title)}"
+              data-edit-topic-index="${tIdx}"
+              class="flex-1 min-w-0 bg-white border border-stone-300 rounded px-2.5 py-1 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-red-700"
+            />
+            <select
+              data-topic-folder-select="${tIdx}"
+              title="Pasta / aba interna deste tópico"
+              class="bg-white border border-stone-300 rounded px-2 py-1 text-xs text-slate-700 focus:outline-none focus:border-red-700 max-w-[165px]"
+            >
+              ${folderOptionsHtml}
+            </select>
+          </div>
           <div class="flex items-center gap-1 shrink-0">
             <button
               type="button"
@@ -1743,6 +1918,29 @@
           topicsEl.querySelectorAll('.topic-row').forEach((r) => r.classList.remove('drag-over-top', 'drag-over-bottom'));
           modalDragSrcIdx = null;
         });
+
+        // Editar pasta do tópico
+        const folderSelect = tRow.querySelector('[data-topic-folder-select]');
+        if (folderSelect) {
+          folderSelect.addEventListener('change', () => {
+            const chosen = folderSelect.value;
+            if (chosen === '__NEW__') {
+              const newFolderName = prompt('Digite o nome da nova pasta/aba (ex: Ortografia Oficial, Morfologia):');
+              if (newFolderName && newFolderName.trim()) {
+                const clean = ensureSubjectFolderExists(selectedSubj, newFolderName);
+                selectedSubj.topics[tIdx].folder = clean;
+                setActiveFolder(selectedSubj.id, clean);
+                saveAllData();
+              }
+              renderEditorModal();
+              renderAppUI();
+              return;
+            }
+            selectedSubj.topics[tIdx].folder = chosen;
+            saveAllData();
+            renderAppUI();
+          });
+        }
 
         // Editar texto do tópico ao sair do campo ou apertar Enter
         const topicInput = tRow.querySelector('[data-edit-topic-index]');
