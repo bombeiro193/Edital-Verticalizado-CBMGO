@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Edital Verticalizado CBMGO - Soldado Combatente</title>
-      <link rel="icon" type="image/png" href="perfil.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
@@ -748,6 +747,24 @@
       }
     }
 
+    function normalizeSubjectsList(list) {
+      if (!Array.isArray(list)) return cloneDefaultSubjects();
+      return list
+        .filter((s) => s && typeof s === 'object')
+        .map((s, idx) => ({
+          id: String(s.id || ('subj_' + idx)),
+          title: String(s.title || ('Matéria ' + (idx + 1))),
+          topics: Array.isArray(s.topics)
+            ? s.topics
+                .filter((t) => t && typeof t === 'object')
+                .map((t, tIdx) => ({
+                  id: String(t.id || ('top_' + idx + '_' + tIdx)),
+                  title: String(t.title || ('Tópico ' + (tIdx + 1)))
+                }))
+            : []
+        }));
+    }
+
     async function syncAccountToCloud() {
       const base = getFirebaseBaseUrl();
       if (!base || !currentUser) {
@@ -769,11 +786,20 @@
             updatedAt: Date.now()
           })
         });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (!res.ok) {
+          let errMsg = 'HTTP ' + res.status;
+          try {
+            const errJson = await res.json();
+            if (errJson && errJson.error) errMsg = errJson.error;
+          } catch (_) {}
+          throw new Error(errMsg);
+        }
         setCloudStatus('synced', 'Sincronizado na nuvem');
       } catch (err) {
-        console.error(err);
+        console.error('Erro ao sincronizar na nuvem:', err);
         setCloudStatus('error', 'Erro na nuvem (salvo local)');
+        const info = document.getElementById('last-sync-info');
+        if (info) info.textContent = `Nuvem: ${err.message || 'verifique regras do Firebase'}`;
       }
     }
 
@@ -783,16 +809,20 @@
       const slug = safeAccountSlug(email);
       try {
         const res = await fetch(`${base}/contas_cbmgo/${slug}.json`);
-        if (!res.ok) return null;
+        if (!res.ok) {
+          console.warn('Falha ao buscar conta na nuvem:', res.status);
+          return null;
+        }
         return await res.json();
       } catch (err) {
-        console.error(err);
+        console.error('Erro de rede ao buscar na nuvem:', err);
         return null;
       }
     }
 
     function saveAllData() {
       if (!currentUser) return;
+      subjectsList = normalizeSubjectsList(subjectsList);
       saveUserProgressLocal(currentUser.email, state);
       saveUserSubjectsLocal(currentUser.email, subjectsList);
       syncAccountToCloud();
@@ -843,11 +873,11 @@
     authTabLogin.addEventListener('click', () => setAuthMode('login'));
     authTabRegister.addEventListener('click', () => setAuthMode('register'));
 
-    function enterApp(userObj) {
+    async function enterApp(userObj) {
       currentUser = userObj;
       localStorage.setItem(SESSION_KEY, JSON.stringify(userObj));
-      state = loadUserProgressLocal(userObj.email);
-      subjectsList = loadUserSubjectsLocal(userObj.email);
+      state = loadUserProgressLocal(userObj.email) || {};
+      subjectsList = normalizeSubjectsList(loadUserSubjectsLocal(userObj.email));
       ensureValidActiveTab();
 
       document.getElementById('logged-user-name').textContent = userObj.name || userObj.email;
@@ -855,8 +885,24 @@
       document.getElementById('app-screen').classList.remove('hidden');
 
       renderAppUI();
+
       if (getFirebaseBaseUrl()) {
-        setCloudStatus('synced', 'Sincronizado na nuvem');
+        const cloudData = await fetchAccountFromCloud(userObj.email);
+        if (cloudData) {
+          if (cloudData.progress && typeof cloudData.progress === 'object') {
+            state = cloudData.progress;
+            saveUserProgressLocal(userObj.email, state);
+          }
+          if (Array.isArray(cloudData.subjects) && cloudData.subjects.length > 0) {
+            subjectsList = normalizeSubjectsList(cloudData.subjects);
+            saveUserSubjectsLocal(userObj.email, subjectsList);
+          }
+          ensureValidActiveTab();
+          renderAppUI();
+          setCloudStatus('synced', 'Sincronizado na nuvem');
+        } else {
+          await syncAccountToCloud();
+        }
       } else {
         setCloudStatus('local', 'Salvo na conta local');
       }
@@ -1427,10 +1473,19 @@
     }
 
     function renderAppUI() {
-      ensureValidActiveTab();
-      renderNavigation();
-      renderPanelsContainer();
-      updateStats();
+      try {
+        subjectsList = normalizeSubjectsList(subjectsList);
+        ensureValidActiveTab();
+        renderNavigation();
+        renderPanelsContainer();
+        updateStats();
+      } catch (err) {
+        console.error('Erro ao renderizar edital:', err);
+        const container = document.getElementById('panels-container');
+        if (container) {
+          container.innerHTML = `<div class="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-4 text-xs font-semibold">Erro ao exibir tópicos: ${escapeHtml(err.message || String(err))}</div>`;
+        }
+      }
     }
 
     // Alteração de checkboxes e números na tabela principal
