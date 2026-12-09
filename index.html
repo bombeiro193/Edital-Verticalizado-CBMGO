@@ -61,6 +61,24 @@
     .drag-handle {
       touch-action: none;
     }
+    .subject-body {
+      display: grid;
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transition: grid-template-rows 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+    }
+    .subject-body > .subject-body-inner {
+      overflow: hidden;
+      min-height: 0;
+    }
+    .subject-body.is-collapsed {
+      grid-template-rows: 0fr;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .collapse-icon {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 min-h-screen">
@@ -284,9 +302,9 @@
             id="btn-reset-subject"
             type="button"
             class="text-xs font-semibold text-amber-200 hover:text-white bg-black/40 hover:bg-black/60 border border-amber-400/40 px-3 py-2 rounded-lg transition cursor-pointer"
-            title="Limpar marcações apenas da matéria aberta"
+            title="Reiniciar revisões e questões da matéria aberta"
           >
-            Zerar matéria
+            Reiniciar Ciclo da Matéria
           </button>
 
           <button
@@ -616,7 +634,10 @@
       const hint = panel.querySelector('.collapse-hint');
       const tabBtn = document.querySelector(`.tab-btn[data-tab="${subjectId}"]`);
 
-      if (bodyWrap) bodyWrap.classList.toggle('hidden', isCollapsed);
+      if (bodyWrap) {
+        bodyWrap.classList.remove('hidden');
+        bodyWrap.classList.toggle('is-collapsed', isCollapsed);
+      }
       if (icon) icon.style.transform = isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)';
       if (hint) hint.textContent = isCollapsed ? 'Expandir' : 'Minimizar';
       if (tabBtn) tabBtn.setAttribute('data-collapsed', isCollapsed ? 'true' : 'false');
@@ -1061,23 +1082,25 @@
           </div>
 
           <div class="subject-body">
-            <div class="bg-amber-50/70 border-b border-stone-200 px-5 py-1.5 flex items-center justify-between text-[11px] text-slate-600">
-              <span>Arraste pelo ícone <strong class="text-slate-800">⋮⋮</strong> para reordenar os conteúdos na ordem desejada</span>
-              <button type="button" data-quick-add-topic="${subject.id}" class="font-bold text-red-800 hover:underline cursor-pointer">
-                + Adicionar tópico
-              </button>
-            </div>
+            <div class="subject-body-inner">
+              <div class="bg-amber-50/70 border-b border-stone-200 px-5 py-1.5 flex items-center justify-between text-[11px] text-slate-600">
+                <span>Arraste pelo ícone <strong class="text-slate-800">⋮⋮</strong> para reordenar os conteúdos na ordem desejada</span>
+                <button type="button" data-quick-add-topic="${subject.id}" class="font-bold text-red-800 hover:underline cursor-pointer">
+                  + Adicionar tópico
+                </button>
+              </div>
 
-            <div class="hidden md:grid md:grid-cols-12 gap-3 px-5 py-2.5 bg-stone-100 border-b border-stone-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
-              <div class="col-span-6">Tópico do Edital</div>
-              <div class="col-span-2 text-center">Revisado</div>
-              <div class="col-span-1 text-center">Feitas</div>
-              <div class="col-span-1 text-center">Acertos</div>
-              <div class="col-span-1 text-center">Erros</div>
-              <div class="col-span-1 text-center">%</div>
-            </div>
+              <div class="hidden md:grid md:grid-cols-12 gap-3 px-5 py-2.5 bg-stone-100 border-b border-stone-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
+                <div class="col-span-6">Tópico do Edital</div>
+                <div class="col-span-2 text-center">Revisado</div>
+                <div class="col-span-1 text-center">Feitas</div>
+                <div class="col-span-1 text-center">Acertos</div>
+                <div class="col-span-1 text-center">Erros</div>
+                <div class="col-span-1 text-center">%</div>
+              </div>
 
-            <div id="list-${subject.id}" class="divide-y divide-stone-200"></div>
+              <div id="list-${subject.id}" class="divide-y divide-stone-200"></div>
+            </div>
           </div>
         `;
 
