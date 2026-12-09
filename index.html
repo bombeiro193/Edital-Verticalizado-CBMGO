@@ -391,14 +391,14 @@
   <!-- MODAL DE EDIÇÃO DE MATÉRIAS E TÓPICOS                                 -->
   <!-- ===================================================================== -->
   <div id="editor-modal" class="fixed inset-0 bg-black/65 backdrop-blur-xs hidden items-center justify-center p-3 sm:p-4 z-50">
-    <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col border-2 border-amber-400/80 shadow-2xl overflow-hidden">
+    <div id="editor-modal-dialog" class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col border-2 border-amber-400/80 shadow-2xl overflow-hidden">
       <!-- Cabeçalho do Modal -->
       <div class="bg-gradient-to-r from-neutral-950 via-red-950 to-red-900 border-b-2 border-amber-400 px-5 py-4 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
+          <h3 id="editor-modal-title" class="text-base sm:text-lg font-extrabold text-white flex items-center gap-2">
             <span>✏️ Gerenciar Matérias e Tópicos</span>
           </h3>
-          <p class="text-xs text-amber-200/90 mt-0.5">
+          <p id="editor-modal-subtitle" class="text-xs text-amber-200/90 mt-0.5">
             Adicione matérias, renomeie, exclua ou arraste os tópicos para reordenar
           </p>
         </div>
@@ -406,10 +406,10 @@
       </div>
 
       <!-- Corpo do Modal (2 colunas em telas médias/grandes) -->
-      <div class="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-stone-200">
+      <div id="editor-modal-grid" class="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-stone-200">
 
         <!-- Coluna Esquerda: Lista de Matérias -->
-        <div class="md:col-span-5 p-4 sm:p-5 bg-stone-50 flex flex-col gap-4">
+        <div id="editor-subjects-sidebar" class="md:col-span-5 p-4 sm:p-5 bg-stone-50 flex flex-col gap-4">
           <div>
             <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-600 mb-1.5">
               Nova Matéria
@@ -455,10 +455,10 @@
         </div>
 
         <!-- Coluna Direita: Edição da Matéria Selecionada e seus Tópicos -->
-        <div class="md:col-span-7 p-4 sm:p-5 bg-white flex flex-col gap-4">
+        <div id="editor-topics-main-col" class="md:col-span-7 p-4 sm:p-5 bg-white flex flex-col gap-4">
           <div id="editor-subject-detail" class="space-y-4">
             <!-- Renomear / Excluir Matéria -->
-            <div class="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-2.5">
+            <div id="editor-rename-subject-box" class="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-2.5">
               <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-600">
                 Nome da Matéria Selecionada
               </label>
@@ -1366,6 +1366,7 @@
       const wrong = Math.max(0, data.done - data.correct);
       const pct = data.done > 0 ? Math.round((data.correct / data.done) * 100) : 0;
       const inFolder = !!options.inFolder;
+      const displayNum = typeof options.displayIndex === 'number' ? options.displayIndex : (index + 1);
 
       const row = document.createElement('div');
       row.setAttribute('draggable', 'true');
@@ -1381,7 +1382,7 @@
             title="Arraste para reordenar ou mover para uma pasta"
           >⋮⋮</span>
           <span class="text-xs font-bold text-red-800 bg-red-100 border border-red-200 px-2 py-0.5 rounded mt-0.5 shrink-0">
-            ${index + 1}
+            ${displayNum}
           </span>
           <div class="min-w-0 flex-1">
             <span class="text-sm font-medium leading-snug block ${
@@ -1573,7 +1574,7 @@
           folderDone += d.done;
           folderCorrect += d.correct;
         });
-        const folderPct = folderDone > 0 ? Math.round((folderCorrect / folderDone) * 100) : 0;
+        const folderPct = folderEntries.length > 0 ? Math.round((folderRev / folderEntries.length) * 100) : 0;
 
         const folderSection = document.createElement('div');
         folderSection.className = 'bg-amber-50/35 border-b border-stone-200';
@@ -1666,8 +1667,8 @@
             });
           }
         } else {
-          folderEntries.forEach(({ topic, originalIndex }) => {
-            const rowEl = buildTopicRowElement(subject, topic, originalIndex, container, { inFolder: true });
+          folderEntries.forEach(({ topic, originalIndex }, folderPos) => {
+            const rowEl = buildTopicRowElement(subject, topic, originalIndex, container, { inFolder: true, displayIndex: folderPos + 1 });
             contentInner.appendChild(rowEl);
           });
         }
@@ -1682,8 +1683,8 @@
         .map((topic, originalIndex) => ({ topic, originalIndex }))
         .filter(({ topic }) => !(topic.folder || '').trim());
 
-      unfolderedEntries.forEach(({ topic, originalIndex }) => {
-        const rowEl = buildTopicRowElement(subject, topic, originalIndex, container, { inFolder: false });
+      unfolderedEntries.forEach(({ topic, originalIndex }, unfolderedPos) => {
+        const rowEl = buildTopicRowElement(subject, topic, originalIndex, container, { inFolder: false, displayIndex: unfolderedPos + 1 });
         container.appendChild(rowEl);
       });
     }
@@ -1746,14 +1747,64 @@
     // =====================================================================
     const editorModal = document.getElementById('editor-modal');
 
+    let editorTopicOnlyMode = false;
+
     function openEditorModal(subjectIdToSelect = null, focusNewSubject = false, focusNewTopic = false) {
       if (subjectIdToSelect && getSubjectById(subjectIdToSelect)) {
         editorSelectedSubjectId = subjectIdToSelect;
       } else if (!editorSelectedSubjectId || !getSubjectById(editorSelectedSubjectId)) {
         editorSelectedSubjectId = activeTab || (subjectsList[0] ? subjectsList[0].id : null);
       }
+      editorTopicOnlyMode = !!focusNewTopic;
       if (!focusNewTopic && editorSelectedSubjectId) {
         pendingFolderBySubject[editorSelectedSubjectId] = '';
+      }
+
+      const dialog = document.getElementById('editor-modal-dialog');
+      const sidebar = document.getElementById('editor-subjects-sidebar');
+      const mainCol = document.getElementById('editor-topics-main-col');
+      const renameBox = document.getElementById('editor-rename-subject-box');
+      const modalTitle = document.getElementById('editor-modal-title');
+      const modalSubtitle = document.getElementById('editor-modal-subtitle');
+      const selectedSubj = getSubjectById(editorSelectedSubjectId);
+
+      if (editorTopicOnlyMode && selectedSubj) {
+        if (dialog) {
+          dialog.classList.remove('max-w-4xl');
+          dialog.classList.add('max-w-2xl');
+        }
+        if (sidebar) sidebar.classList.add('hidden');
+        if (renameBox) renameBox.classList.add('hidden');
+        if (mainCol) {
+          mainCol.classList.remove('md:col-span-7');
+          mainCol.classList.add('md:col-span-12');
+        }
+        const targetFolder = (pendingFolderBySubject[selectedSubj.id] || '').trim();
+        if (modalTitle) {
+          modalTitle.innerHTML = `<span>➕ Adicionar Tópico • ${escapeHtml(selectedSubj.title)}${targetFolder ? ' (📁 ' + escapeHtml(targetFolder) + ')' : ''}</span>`;
+        }
+        if (modalSubtitle) {
+          modalSubtitle.textContent = targetFolder
+            ? `Adicionando conteúdos exclusivamente na pasta "${targetFolder}" de ${selectedSubj.title}`
+            : `Adicionando conteúdos exclusivamente na matéria ${selectedSubj.title}`;
+        }
+      } else {
+        if (dialog) {
+          dialog.classList.remove('max-w-2xl');
+          dialog.classList.add('max-w-4xl');
+        }
+        if (sidebar) sidebar.classList.remove('hidden');
+        if (renameBox) renameBox.classList.remove('hidden');
+        if (mainCol) {
+          mainCol.classList.remove('md:col-span-12');
+          mainCol.classList.add('md:col-span-7');
+        }
+        if (modalTitle) {
+          modalTitle.innerHTML = `<span>✏️ Gerenciar Matérias e Tópicos</span>`;
+        }
+        if (modalSubtitle) {
+          modalSubtitle.textContent = 'Adicione matérias, renomeie, exclua ou arraste os tópicos para reordenar';
+        }
       }
 
       renderEditorModal();
