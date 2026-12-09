@@ -91,6 +91,12 @@
       background-color: #f59e0b;
       color: #111827;
     }
+    .folder-tab-btn.folder-drop-target {
+      outline: 2px dashed #d97706;
+      background-color: #fef3c7 !important;
+      color: #78350f !important;
+      transform: scale(1.03);
+    }
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 min-h-screen">
@@ -608,6 +614,7 @@
     let activeFolderBySubject = {};
     let subjectFoldersById = {};
     let editorSelectedSubjectId = null;
+    let activeDraggedTopic = null; // { subjectId, topicIndex }
 
     let collapsedSubjects = {};
     try {
@@ -1165,14 +1172,6 @@
               </div>
             </button>
 
-            <button
-              type="button"
-              data-edit-subject="${subject.id}"
-              title="Editar tópicos e ordem desta matéria"
-              class="ml-2 text-xs font-bold text-amber-200 hover:text-slate-950 bg-white/10 hover:bg-amber-400 border border-amber-400/40 px-2.5 py-1 rounded-lg transition cursor-pointer shrink-0"
-            >
-              ✏️ Editar
-            </button>
           </div>
 
           <div class="subject-body">
@@ -1212,12 +1211,7 @@
         });
       });
 
-      container.querySelectorAll('[data-edit-subject]').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          openEditorModal(btn.getAttribute('data-edit-subject'), false);
-        });
-      });
+
 
       container.querySelectorAll('[data-quick-add-topic]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1366,9 +1360,37 @@
       bar.innerHTML = htmlTabs + rightControls;
 
       bar.querySelectorAll('[data-folder-key]').forEach((btn) => {
+        const folderKey = btn.getAttribute('data-folder-key');
         btn.addEventListener('click', () => {
-          setActiveFolder(subject.id, btn.getAttribute('data-folder-key'));
+          setActiveFolder(subject.id, folderKey);
           renderSubjectList(subject.id);
+        });
+
+        btn.addEventListener('dragover', (e) => {
+          if (!activeDraggedTopic || activeDraggedTopic.subjectId !== subject.id) return;
+          if (folderKey === '__ALL__') return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          btn.classList.add('folder-drop-target');
+        });
+
+        btn.addEventListener('dragleave', () => {
+          btn.classList.remove('folder-drop-target');
+        });
+
+        btn.addEventListener('drop', (e) => {
+          btn.classList.remove('folder-drop-target');
+          if (!activeDraggedTopic || activeDraggedTopic.subjectId !== subject.id) return;
+          if (folderKey === '__ALL__') return;
+          e.preventDefault();
+          const tIdx = activeDraggedTopic.topicIndex;
+          const topicObj = subject.topics[tIdx];
+          if (!topicObj) return;
+          topicObj.folder = folderKey === '__NONE__' ? '' : folderKey;
+          saveAllData();
+          activeDraggedTopic = null;
+          renderSubjectList(subject.id);
+          updateStats();
         });
       });
 
@@ -1544,6 +1566,7 @@
             return;
           }
           dragSrcOriginalIndex = index;
+          activeDraggedTopic = { subjectId: subjectId, topicIndex: index };
           row.classList.add('dragging');
           e.dataTransfer.effectAllowed = 'move';
           e.dataTransfer.setData('text/plain', String(index));
@@ -1582,7 +1605,12 @@
           container.querySelectorAll('.topic-row').forEach((r) => {
             r.classList.remove('drag-over-top', 'drag-over-bottom');
           });
-          dragSrcIndex = null;
+          const barEl = document.getElementById(`folders-bar-${subjectId}`);
+          if (barEl) {
+            barEl.querySelectorAll('.folder-tab-btn').forEach((b) => b.classList.remove('folder-drop-target'));
+          }
+          dragSrcOriginalIndex = null;
+          activeDraggedTopic = null;
         });
 
         // Suporte Touch (Celular) na alça ⋮⋮
