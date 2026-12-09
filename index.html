@@ -1180,9 +1180,6 @@
 
               <div class="bg-amber-50/70 border-b border-stone-200 px-5 py-1.5 flex items-center justify-between text-[11px] text-slate-600">
                 <span>Arraste pelo ícone <strong class="text-slate-800">⋮⋮</strong> para reordenar os conteúdos na ordem desejada</span>
-                <button type="button" data-quick-add-topic="${subject.id}" class="font-bold text-red-800 hover:underline cursor-pointer">
-                  + Adicionar tópico
-                </button>
               </div>
 
               <div class="hidden md:grid md:grid-cols-12 gap-3 px-5 py-2.5 bg-stone-100 border-b border-stone-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
@@ -1338,23 +1335,19 @@
         `;
       });
 
-      if (hasUnfoldered && folders.length > 0) {
-        const noneCount = subject.topics.filter((t) => !(t.folder || '').trim()).length;
-        const isActNone = activeF === '__NONE__';
-        htmlTabs += `
-          <button type="button" data-folder-key="__NONE__" class="folder-tab-btn ${isActNone ? 'active' : 'bg-white text-slate-700 border-stone-200 hover:border-red-300'} text-xs font-bold px-3 py-1.5 rounded-lg border flex items-center gap-1.5 cursor-pointer">
-            <span>Sem pasta</span>
-            <span class="text-[11px] font-extrabold px-1.5 py-0.2 rounded-full bg-stone-200 text-slate-700">${noneCount}</span>
-          </button>
-        `;
-      }
+
 
       htmlTabs += `</div>`;
 
       const rightControls = `
-        <button type="button" data-create-folder-btn="${subject.id}" class="text-xs font-extrabold text-red-800 hover:text-red-950 bg-red-50 hover:bg-red-100 border border-red-200 px-2.5 py-1.5 rounded-lg transition cursor-pointer">
-          + Nova Pasta / Aba
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" data-quick-add-topic="${subject.id}" class="text-xs font-extrabold text-slate-800 hover:text-slate-950 bg-amber-300 hover:bg-amber-400 border border-amber-400 px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+            + Adicionar tópico
+          </button>
+          <button type="button" data-create-folder-btn="${subject.id}" class="text-xs font-extrabold text-red-800 hover:text-red-950 bg-red-50 hover:bg-red-100 border border-red-200 px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+            + Nova Pasta / Aba
+          </button>
+        </div>
       `;
 
       bar.innerHTML = htmlTabs + rightControls;
@@ -1393,6 +1386,13 @@
           updateStats();
         });
       });
+
+      const quickAddBtn = bar.querySelector('[data-quick-add-topic]');
+      if (quickAddBtn) {
+        quickAddBtn.addEventListener('click', () => {
+          openEditorModal(subject.id, false, true);
+        });
+      }
 
       const createFolderBtn = bar.querySelector('[data-create-folder-btn]');
       if (createFolderBtn) {
