@@ -2236,6 +2236,28 @@
     });
 
     const GLOBAL_EDITAL_KEY = 'cbmgo_edital_global_shared_v1';
+    const ADMIN_EMAIL = 'flaviofeliciano0706@gmail.com';
+
+    function isAdminUser(userObj = currentUser) {
+      if (!userObj || !userObj.email) return false;
+      return normalizeEmail(userObj.email) === normalizeEmail(ADMIN_EMAIL);
+    }
+
+    function updateAdminPublishButtonVisibility() {
+      const btn = document.getElementById('btn-publish-global');
+      if (!btn) return;
+      if (isAdminUser()) {
+        btn.classList.remove('hidden');
+        btn.classList.add('flex');
+      } else {
+        btn.classList.add('hidden');
+        btn.classList.remove('flex');
+      }
+    }
+
+    function getUserGlobalSyncKey(email) {
+      return `cbmgo_edital_global_sync_${safeAccountSlug(email)}`;
+    }
 
     function saveGlobalSharedLocal(payload) {
       localStorage.setItem(GLOBAL_EDITAL_KEY, JSON.stringify(payload));
@@ -2252,35 +2274,73 @@
 
     async function fetchGlobalEditalFromCloud() {
       const base = getFirebaseBaseUrl();
-      if (!base) return loadGlobalSharedLocal();
+      const localGlobal = loadGlobalSharedLocal();
+      if (!base) return localGlobal;
       try {
         const res = await fetch(`${base}/edital_global_compartilhado.json`);
-        if (!res.ok) return loadGlobalSharedLocal();
+        if (!res.ok) return localGlobal;
         const data = await res.json();
-        if (data && Array.isArray(data.subjects) && data.subjects.length > 0) {
-          saveGlobalSharedLocal(data);
-          return data;
+        if (data && Array.isArray(data.subjects) && data.subjects.length > 0 && (!data.publishedByEmail || normalizeEmail(data.publishedByEmail) === normalizeEmail(ADMIN_EMAIL))) {
+          const cloudTime = Number(data.publishedAt || 0);
+          const localTime = localGlobal ? Number(localGlobal.publishedAt || 0) : 0;
+          if (cloudTime >= localTime) {
+            saveGlobalSharedLocal(data);
+            return data;
+          }
+          return localGlobal;
         }
-        return loadGlobalSharedLocal();
+        return localGlobal;
       } catch (err) {
         console.warn('Erro ao buscar edital global:', err);
-        return loadGlobalSharedLocal();
+        return localGlobal;
       }
     }
 
+    async function applyGlobalEditalToCurrentUser(forceOverwrite = false) {
+      if (!currentUser) return false;
+      const globalData = await fetchGlobalEditalFromCloud();
+      if (!globalData || !Array.isArray(globalData.subjects) || globalData.subjects.length === 0) {
+        if (forceOverwrite) {
+          alert('Nenhum edital publicado foi encontrado ainda.');
+        }
+        return false;
+      }
+
+      const pubAt = Number(globalData.publishedAt || 1);
+      const lastApplied = Number(localStorage.getItem(getUserGlobalSyncKey(currentUser.email)) || 0);
+
+      if (!forceOverwrite && pubAt <= lastApplied) {
+        return false;
+      }
+
+      subjectsList = normalizeSubjectsList(globalData.subjects);
+      saveUserSubjectsLocal(currentUser.email, subjectsList);
+      localStorage.setItem(getUserGlobalSyncKey(currentUser.email), String(pubAt));
+      ensureValidActiveTab();
+      renderAppUI();
+      await syncAccountToCloud();
+      return true;
+    }
+
     async function publishSubjectsToAllUsers() {
-      if (!currentUser) return;
+      if (!currentUser || !isAdminUser(currentUser)) {
+        alert('Apenas a conta administradora pode publicar conteúdos para todos os usuários.');
+        return;
+      }
       const cleanSubjects = normalizeSubjectsList(subjectsList);
+      const nowTs = Date.now();
       const payload = {
         subjects: cleanSubjects,
         publishedBy: currentUser.name || currentUser.email,
-        publishedAt: Date.now()
+        publishedByEmail: normalizeEmail(currentUser.email),
+        publishedAt: nowTs
       };
       saveGlobalSharedLocal(payload);
+      localStorage.setItem(getUserGlobalSyncKey(currentUser.email), String(nowTs));
 
       const base = getFirebaseBaseUrl();
       if (!base) {
-        alert('Conteúdos salvos localmente para compartilhamento neste navegador!');
+        alert('Conteúdos publicados localmente para todas as contas neste navegador!');
         return;
       }
 
@@ -2304,11 +2364,15 @@
       } catch (err) {
         console.error('Erro ao publicar edital global:', err);
         setCloudStatus('error', 'Erro ao publicar na nuvem');
-        alert('Não foi possível publicar na nuvem agora (' + (err.message || 'verifique o Firebase') + '), mas ficou salvo localmente.');
+        alert('Não foi possível publicar na nuvem agora (' + (err.message || 'verifique o Firebase') + '), mas ficou salvo localmente para este navegador.');
       }
     }
 
     document.getElementById('btn-publish-global').addEventListener('click', () => {
+      if (!isAdminUser(currentUser)) {
+        alert('Apenas a conta administradora pode publicar conteúdos para todos os usuários.');
+        return;
+      }
       if (!subjectsList.length) {
         alert('Adicione pelo menos uma matéria ou tópico antes de publicar.');
         return;
@@ -2321,13 +2385,10 @@
     const originalEnterApp = enterApp;
     enterApp = async function(userObj) {
       await originalEnterApp(userObj);
-      const hasCustomLocalSubjects = !!localStorage.getItem(getUserSubjectsKey(userObj.email));
-      const globalData = await fetchGlobalEditalFromCloud();
-      if (!hasCustomLocalSubjects && globalData && Array.isArray(globalData.subjects) && globalData.subjects.length > 0) {
-        subjectsList = normalizeSubjectsList(globalData.subjects);
-        saveUserSubjectsLocal(userObj.email, subjectsList);
-        ensureValidActiveTab();
-        renderAppUI();
+      updateAdminPublishButtonVisibility();
+      const applied = await applyGlobalEditalToCurrentUser(false);
+      if (applied) {
+        setCloudStatus('synced', 'Edital atualizado');
       }
     };
 
