@@ -311,6 +311,15 @@
         <!-- Barra de Ações -->
         <div class="flex flex-wrap items-center gap-2">
           <button
+            id="btn-publish-global"
+            type="button"
+            class="text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/40 px-3 py-2 rounded-lg transition cursor-pointer shadow-sm flex items-center gap-1.5"
+            title="Exporta e disponibiliza suas matérias, pastas e tópicos para todas as contas"
+          >
+            <span>📢 Publicar para Todos</span>
+          </button>
+
+          <button
             id="btn-open-editor"
             type="button"
             class="text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 px-3.5 py-2 rounded-lg transition cursor-pointer shadow-sm flex items-center gap-1.5"
@@ -2225,6 +2234,102 @@
         renderAppUI();
       }
     });
+
+    const GLOBAL_EDITAL_KEY = 'cbmgo_edital_global_shared_v1';
+
+    function saveGlobalSharedLocal(payload) {
+      localStorage.setItem(GLOBAL_EDITAL_KEY, JSON.stringify(payload));
+    }
+
+    function loadGlobalSharedLocal() {
+      try {
+        const raw = localStorage.getItem(GLOBAL_EDITAL_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function fetchGlobalEditalFromCloud() {
+      const base = getFirebaseBaseUrl();
+      if (!base) return loadGlobalSharedLocal();
+      try {
+        const res = await fetch(`${base}/edital_global_compartilhado.json`);
+        if (!res.ok) return loadGlobalSharedLocal();
+        const data = await res.json();
+        if (data && Array.isArray(data.subjects) && data.subjects.length > 0) {
+          saveGlobalSharedLocal(data);
+          return data;
+        }
+        return loadGlobalSharedLocal();
+      } catch (err) {
+        console.warn('Erro ao buscar edital global:', err);
+        return loadGlobalSharedLocal();
+      }
+    }
+
+    async function publishSubjectsToAllUsers() {
+      if (!currentUser) return;
+      const cleanSubjects = normalizeSubjectsList(subjectsList);
+      const payload = {
+        subjects: cleanSubjects,
+        publishedBy: currentUser.name || currentUser.email,
+        publishedAt: Date.now()
+      };
+      saveGlobalSharedLocal(payload);
+
+      const base = getFirebaseBaseUrl();
+      if (!base) {
+        alert('Conteúdos salvos localmente para compartilhamento neste navegador!');
+        return;
+      }
+
+      setCloudStatus('syncing', 'Publicando para todos...');
+      try {
+        const res = await fetch(`${base}/edital_global_compartilhado.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          let errMsg = 'HTTP ' + res.status;
+          try {
+            const errJson = await res.json();
+            if (errJson && errJson.error) errMsg = errJson.error;
+          } catch (_) {}
+          throw new Error(errMsg);
+        }
+        setCloudStatus('synced', 'Publicado para todos');
+        alert('Sucesso! Seus conteúdos (matérias, pastas e tópicos) foram publicados para todos os usuários.');
+      } catch (err) {
+        console.error('Erro ao publicar edital global:', err);
+        setCloudStatus('error', 'Erro ao publicar na nuvem');
+        alert('Não foi possível publicar na nuvem agora (' + (err.message || 'verifique o Firebase') + '), mas ficou salvo localmente.');
+      }
+    }
+
+    document.getElementById('btn-publish-global').addEventListener('click', () => {
+      if (!subjectsList.length) {
+        alert('Adicione pelo menos uma matéria ou tópico antes de publicar.');
+        return;
+      }
+      if (confirm('Deseja disponibilizar suas matérias, pastas e tópicos atuais para todos os usuários? (As marcações individuais de revisão e questões de cada usuário continuam privadas).')) {
+        publishSubjectsToAllUsers();
+      }
+    });
+
+    const originalEnterApp = enterApp;
+    enterApp = async function(userObj) {
+      await originalEnterApp(userObj);
+      const hasCustomLocalSubjects = !!localStorage.getItem(getUserSubjectsKey(userObj.email));
+      const globalData = await fetchGlobalEditalFromCloud();
+      if (!hasCustomLocalSubjects && globalData && Array.isArray(globalData.subjects) && globalData.subjects.length > 0) {
+        subjectsList = normalizeSubjectsList(globalData.subjects);
+        saveUserSubjectsLocal(userObj.email, subjectsList);
+        ensureValidActiveTab();
+        renderAppUI();
+      }
+    };
 
     // Inicialização da sessão
     (function initSession() {
