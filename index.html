@@ -102,17 +102,17 @@
       pointer-events: none;
     }
     .logo-3d {
-  perspective: 600px;
-}
-.logo-3d img {
-  transform: rotateX(8deg) rotateY(-10deg) translateZ(0);
-  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55)) drop-shadow(0 2px 2px rgba(251, 191, 36, 0.25));
-  transition: transform 0.25s ease, filter 0.25s ease;
-}
-.logo-3d:hover img {
-  transform: rotateX(0deg) rotateY(0deg) scale(1.05);
-  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 8px rgba(251, 191, 36, 0.4));
-}
+      perspective: 600px;
+    }
+    .logo-3d img {
+      transform: rotateX(8deg) rotateY(-10deg) translateZ(0);
+      filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.55)) drop-shadow(0 2px 2px rgba(251, 191, 36, 0.25));
+      transition: transform 0.25s ease, filter 0.25s ease;
+    }
+    .logo-3d:hover img {
+      transform: rotateX(0deg) rotateY(0deg) scale(1.05);
+      filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 8px rgba(251, 191, 36, 0.4));
+    }
   </style>
 </head>
 <body class="bg-stone-100 text-slate-800 min-h-screen">
@@ -276,7 +276,7 @@
         <div class="flex items-center gap-4">
           <!-- Logo CBMGO -->
           <div class="w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center shrink-0 logo-3d">
-           <img src="./perfil.png" alt="Bombeiros Goiás" class="w-full h-full object-contain" />
+            <img src="./perfil.png" alt="Bombeiros Goiás" class="w-full h-full object-contain" />
           </div>
           <div>
             <div class="flex items-center gap-2 flex-wrap">
@@ -344,6 +344,72 @@
       <nav id="subjects-nav" aria-label="Matérias do edital" class="bg-white p-2 rounded-xl border border-stone-200 shadow-sm flex flex-wrap items-center gap-2">
         <!-- Renderizado dinamicamente via JS -->
       </nav>
+
+      <!-- Sistema de Revisão Espaçada (1 dia • 7 dias • 30 dias) -->
+      <section id="srs-panel" class="bg-white rounded-xl border border-stone-200 border-t-4 border-t-amber-500 p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-sm sm:text-base font-extrabold text-slate-900">
+                ⏱️ Revisão Espaçada (1 dia • 7 dias • 30 dias)
+              </h2>
+              <button
+                id="btn-srs-scope"
+                type="button"
+                class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 hover:bg-stone-200 text-slate-700 border border-stone-300 transition cursor-pointer"
+                title="Alternar entre visualizar apenas a matéria aberta ou todas as matérias"
+              >
+                Escopo: Todas as Matérias
+              </button>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Ao marcar um tópico como <strong>Revisado</strong>, ele entra automaticamente no ciclo <strong>1d → 7d → 30d</strong>.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+            <button
+              type="button"
+              data-srs-filter="due"
+              class="srs-filter-btn px-2.5 py-1 rounded-full bg-rose-600 text-white border border-rose-700 transition cursor-pointer"
+            >
+              Hoje / Vencidas: <strong id="srs-count-due">0</strong>
+            </button>
+            <button
+              type="button"
+              data-srs-filter="1"
+              class="srs-filter-btn px-2.5 py-1 rounded-full bg-amber-100 text-amber-950 border border-amber-300 hover:bg-amber-200 transition cursor-pointer"
+            >
+              1d: <strong id="srs-count-1">0</strong>
+            </button>
+            <button
+              type="button"
+              data-srs-filter="7"
+              class="srs-filter-btn px-2.5 py-1 rounded-full bg-sky-100 text-sky-950 border border-sky-300 hover:bg-sky-200 transition cursor-pointer"
+            >
+              7d: <strong id="srs-count-7">0</strong>
+            </button>
+            <button
+              type="button"
+              data-srs-filter="30"
+              class="srs-filter-btn px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-950 border border-indigo-300 hover:bg-indigo-200 transition cursor-pointer"
+            >
+              30d: <strong id="srs-count-30">0</strong>
+            </button>
+            <button
+              type="button"
+              data-srs-filter="done"
+              class="srs-filter-btn px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-950 border border-emerald-300 hover:bg-emerald-200 transition cursor-pointer"
+            >
+              Concluídos: <strong id="srs-count-done">0</strong>
+            </button>
+          </div>
+        </div>
+
+        <div id="srs-queue-list" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+          <!-- Renderizado dinamicamente via JS -->
+        </div>
+      </section>
 
       <!-- Indicador da Matéria Contabilizada + Resumo Exclusivo da Aba Ativa -->
       <section class="space-y-2.5">
@@ -618,11 +684,312 @@
     let pendingFolderBySubject = {};
     let activeDraggedTopic = null; // { subjectId, topicIndex }
 
+    // Estado do filtro de Revisão Espaçada (1d, 7d, 30d)
+    let srsFilterMode = 'due'; // 'due' | '1' | '7' | '30' | 'done'
+    let srsScopeAllSubjects = true; // true = todas as matérias | false = apenas aba ativa
+
     let collapsedSubjects = {};
     try {
       collapsedSubjects = JSON.parse(localStorage.getItem(COLLAPSED_KEY)) || {};
     } catch (e) {
       collapsedSubjects = {};
+    }
+
+    // =====================================================================
+    // SISTEMA DE REVISÃO ESPAÇADA (1 DIA • 7 DIAS • 30 DIAS)
+    // =====================================================================
+    const SRS_INTERVALS = { 1: 1, 7: 7, 30: 30 };
+
+    function getLocalDateKey(dateObj = new Date()) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function addDaysToDateKey(days) {
+      const d = new Date();
+      d.setHours(12, 0, 0, 0);
+      d.setDate(d.getDate() + Number(days));
+      return getLocalDateKey(d);
+    }
+
+    function formatDateKeyBR(dateKey) {
+      if (!dateKey) return '';
+      const parts = String(dateKey).split('-');
+      if (parts.length !== 3) return dateKey;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function getSrsDueStatus(topicData) {
+      if (!topicData || !topicData.reviewed || !topicData.srsStage || topicData.srsStage === 'done') {
+        return 'none';
+      }
+      if (!topicData.nextReviewDate) return 'due';
+      const todayKey = getLocalDateKey();
+      if (topicData.nextReviewDate < todayKey) return 'overdue';
+      if (topicData.nextReviewDate === todayKey) return 'today';
+      return 'scheduled';
+    }
+
+    function initSrsForTopic(topicId) {
+      const data = getTopicData(topicId);
+      data.reviewed = true;
+      data.srsStage = 1;
+      data.lastReviewedAt = new Date().toISOString();
+      data.nextReviewDate = addDaysToDateKey(1);
+    }
+
+    function clearSrsForTopic(topicId) {
+      const data = getTopicData(topicId);
+      data.reviewed = false;
+      data.srsStage = null;
+      data.nextReviewDate = null;
+    }
+
+    function advanceSrsForTopic(topicId, passed = true) {
+      const data = getTopicData(topicId);
+      data.reviewed = true;
+      data.lastReviewedAt = new Date().toISOString();
+
+      if (!passed) {
+        data.srsStage = 1;
+        data.nextReviewDate = addDaysToDateKey(1);
+        return;
+      }
+
+      const stage = Number(data.srsStage) || 1;
+      if (stage === 1) {
+        data.srsStage = 7;
+        data.nextReviewDate = addDaysToDateKey(7);
+      } else if (stage === 7) {
+        data.srsStage = 30;
+        data.nextReviewDate = addDaysToDateKey(30);
+      } else {
+        data.srsStage = 'done';
+        data.nextReviewDate = null;
+      }
+    }
+
+    function ensureSrsBackfill() {
+      // Garante que tópicos já marcados como revisados anteriormente tenham ciclo 1d/7d/30d inicializado
+      subjectsList.forEach((subj) => {
+        (subj.topics || []).forEach((t) => {
+          const d = getTopicData(t.id);
+          if (d.reviewed && !d.srsStage) {
+            d.srsStage = 1;
+            d.nextReviewDate = getLocalDateKey();
+          }
+        });
+      });
+    }
+
+    function renderSrsPanel() {
+      const dueEl = document.getElementById('srs-count-due');
+      const c1El = document.getElementById('srs-count-1');
+      const c7El = document.getElementById('srs-count-7');
+      const c30El = document.getElementById('srs-count-30');
+      const cDoneEl = document.getElementById('srs-count-done');
+      const listEl = document.getElementById('srs-queue-list');
+      const scopeBtn = document.getElementById('btn-srs-scope');
+
+      if (!dueEl || !listEl) return;
+
+      if (scopeBtn) {
+        const curSubj = getSubjectById(activeTab);
+        scopeBtn.textContent = srsScopeAllSubjects
+          ? 'Escopo: Todas as Matérias'
+          : `Escopo: ${curSubj ? curSubj.title : 'Matéria Atual'}`;
+      }
+
+      const targetSubjects = srsScopeAllSubjects
+        ? subjectsList
+        : subjectsList.filter((s) => s.id === activeTab);
+
+      let countDue = 0;
+      let count1 = 0;
+      let count7 = 0;
+      let count30 = 0;
+      let countDone = 0;
+
+      const entries = [];
+
+      targetSubjects.forEach((subj) => {
+        (subj.topics || []).forEach((topic) => {
+          const d = getTopicData(topic.id);
+          if (!d.reviewed || !d.srsStage) return;
+
+          const status = getSrsDueStatus(d);
+          const isDue = status === 'overdue' || status === 'today';
+
+          if (isDue) countDue++;
+          if (d.srsStage === 1) count1++;
+          if (d.srsStage === 7) count7++;
+          if (d.srsStage === 30) count30++;
+          if (d.srsStage === 'done') countDone++;
+
+          entries.push({
+            subject: subj,
+            topic,
+            data: d,
+            status,
+            isDue
+          });
+        });
+      });
+
+      dueEl.textContent = countDue;
+      c1El.textContent = count1;
+      c7El.textContent = count7;
+      c30El.textContent = count30;
+      cDoneEl.textContent = countDone;
+
+      // Destaque visual no botão de filtro ativo
+      document.querySelectorAll('.srs-filter-btn').forEach((btn) => {
+        const f = btn.getAttribute('data-srs-filter');
+        const active = f === srsFilterMode;
+        btn.classList.toggle('ring-2', active);
+        btn.classList.toggle('ring-offset-1', active);
+        btn.classList.toggle('ring-slate-800', active);
+      });
+
+      const filtered = entries.filter((item) => {
+        if (srsFilterMode === 'due') return item.isDue;
+        if (srsFilterMode === '1') return item.data.srsStage === 1;
+        if (srsFilterMode === '7') return item.data.srsStage === 7;
+        if (srsFilterMode === '30') return item.data.srsStage === 30;
+        if (srsFilterMode === 'done') return item.data.srsStage === 'done';
+        return item.isDue;
+      });
+
+      filtered.sort((a, b) => {
+        const da = a.data.nextReviewDate || '9999-12-31';
+        const db = b.data.nextReviewDate || '9999-12-31';
+        return da.localeCompare(db);
+      });
+
+      if (filtered.length === 0) {
+        const emptyMessages = {
+          due: 'Nenhuma revisão vencida ou agendada para hoje.',
+          '1': 'Nenhum tópico aguardando revisão de 1 dia.',
+          '7': 'Nenhum tópico aguardando revisão de 7 dias.',
+          '30': 'Nenhum tópico aguardando revisão de 30 dias.',
+          done: 'Nenhum tópico concluiu ainda o ciclo completo de 30 dias.'
+        };
+        listEl.innerHTML = `
+          <div class="bg-stone-50 border border-stone-200 rounded-lg px-3.5 py-3 text-xs text-slate-500 text-center">
+            ${emptyMessages[srsFilterMode] || 'Nenhum item nesta fila.'}
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = '';
+      filtered.forEach(({ subject, topic, data, status, isDue }) => {
+        const stageLabel = data.srsStage === 'done' ? 'Ciclo 30d Concluído' : `Ciclo ${data.srsStage}d`;
+        const nextStageText = data.srsStage === 1 ? 'Avançar → 7d' : data.srsStage === 7 ? 'Avançar → 30d' : 'Concluir 30d';
+
+        let dateBadge = '';
+        if (data.srsStage === 'done') {
+          dateBadge = `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Retenção concluída</span>`;
+        } else if (status === 'overdue') {
+          dateBadge = `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800">Atrasada (${formatDateKeyBR(data.nextReviewDate)})</span>`;
+        } else if (status === 'today') {
+          dateBadge = `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-950">Revisar Hoje (${formatDateKeyBR(data.nextReviewDate)})</span>`;
+        } else {
+          dateBadge = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-stone-200 text-slate-700">Agendada: ${formatDateKeyBR(data.nextReviewDate)}</span>`;
+        }
+
+        const card = document.createElement('div');
+        card.className = `flex flex-wrap items-center justify-between gap-2.5 p-2.5 rounded-lg border ${
+          isDue ? 'bg-amber-50/70 border-amber-300' : 'bg-stone-50 border-stone-200'
+        }`;
+
+        card.innerHTML = `
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 flex-wrap mb-0.5">
+              <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-red-900 text-white">
+                ${escapeHtml(subject.title)}
+              </span>
+              <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-slate-800 text-amber-300">
+                ${stageLabel}
+              </span>
+              ${dateBadge}
+            </div>
+            <p class="text-xs sm:text-sm font-semibold text-slate-800 truncate" title="${escapeHtml(topic.title)}">
+              ${escapeHtml(topic.title)}
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            ${data.srsStage !== 'done' ? `
+              <button
+                type="button"
+                data-srs-pass="${topic.id}"
+                class="text-xs font-extrabold text-white bg-emerald-700 hover:bg-emerald-600 px-2.5 py-1.5 rounded-lg transition cursor-pointer shadow-2xs"
+                title="Confirmar revisão deste tópico e avançar para o próximo intervalo"
+              >
+                ✓ ${nextStageText}
+              </button>
+              <button
+                type="button"
+                data-srs-reset="${topic.id}"
+                class="text-xs font-bold text-rose-700 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 px-2 py-1.5 rounded-lg transition cursor-pointer"
+                title="Reiniciar este tópico para revisão em 1 dia"
+              >
+                ↺ 1d
+              </button>
+            ` : `
+              <button
+                type="button"
+                data-srs-reset="${topic.id}"
+                class="text-xs font-bold text-slate-700 hover:text-slate-950 bg-white hover:bg-stone-200 border border-stone-300 px-2.5 py-1.5 rounded-lg transition cursor-pointer"
+                title="Reiniciar ciclo 1d → 7d → 30d para este tópico"
+              >
+                ↺ Reiniciar 1d
+              </button>
+            `}
+          </div>
+        `;
+
+        const passBtn = card.querySelector('[data-srs-pass]');
+        if (passBtn) {
+          passBtn.addEventListener('click', () => {
+            advanceSrsForTopic(topic.id, true);
+            saveAllData();
+            renderSubjectList(activeTab);
+            renderSrsPanel();
+            updateStats();
+          });
+        }
+
+        const resetBtn = card.querySelector('[data-srs-reset]');
+        if (resetBtn) {
+          resetBtn.addEventListener('click', () => {
+            advanceSrsForTopic(topic.id, false);
+            saveAllData();
+            renderSubjectList(activeTab);
+            renderSrsPanel();
+            updateStats();
+          });
+        }
+
+        listEl.appendChild(card);
+      });
+    }
+
+    document.querySelectorAll('.srs-filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        srsFilterMode = btn.getAttribute('data-srs-filter') || 'due';
+        renderSrsPanel();
+      });
+    });
+
+    const srsScopeBtn = document.getElementById('btn-srs-scope');
+    if (srsScopeBtn) {
+      srsScopeBtn.addEventListener('click', () => {
+        srsScopeAllSubjects = !srsScopeAllSubjects;
+        renderSrsPanel();
+      });
     }
 
     function cloneDefaultSubjects() {
@@ -934,6 +1301,7 @@
       localStorage.setItem(SESSION_KEY, JSON.stringify(userObj));
       state = loadUserProgressLocal(userObj.email) || {};
       subjectsList = normalizeSubjectsList(loadUserSubjectsLocal(userObj.email));
+      ensureSrsBackfill();
       ensureValidActiveTab();
 
       document.getElementById('logged-user-name').textContent = userObj.name || userObj.email;
@@ -953,6 +1321,7 @@
             subjectsList = normalizeSubjectsList(cloudData.subjects);
             saveUserSubjectsLocal(userObj.email, subjectsList);
           }
+          ensureSrsBackfill();
           ensureValidActiveTab();
           renderAppUI();
           setCloudStatus('synced', 'Sincronizado na nuvem');
@@ -1076,7 +1445,7 @@
     // =====================================================================
     function getTopicData(id) {
       if (!state[id]) {
-        state[id] = { reviewed: false, done: 0, correct: 0 };
+        state[id] = { reviewed: false, done: 0, correct: 0, srsStage: null, nextReviewDate: null, lastReviewedAt: null };
       }
       return state[id];
     }
@@ -1173,7 +1542,6 @@
                 <span class="collapse-icon text-amber-300 text-xs font-extrabold transition-transform duration-200 inline-block">▼</span>
               </div>
             </button>
-
           </div>
 
           <div class="subject-body">
@@ -1186,7 +1554,7 @@
 
               <div class="hidden md:grid md:grid-cols-12 gap-3 px-5 py-2.5 bg-stone-100 border-b border-stone-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
                 <div class="col-span-6">Tópico do Edital</div>
-                <div class="col-span-2 text-center">Revisado</div>
+                <div class="col-span-2 text-center">Revisão (1/7/30d)</div>
                 <div class="col-span-1 text-center">Feitas</div>
                 <div class="col-span-1 text-center">Acertos</div>
                 <div class="col-span-1 text-center">Erros</div>
@@ -1203,14 +1571,11 @@
         applyPanelCollapse(subject.id);
       });
 
-      // Eventos de colapsar e editar nos cabeçalhos dos painéis
       container.querySelectorAll('[data-collapse-subject]').forEach((btn) => {
         btn.addEventListener('click', () => {
           toggleCollapseSubject(btn.getAttribute('data-collapse-subject'));
         });
       });
-
-
 
       container.querySelectorAll('[data-quick-add-topic]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1226,6 +1591,7 @@
       if (wasAlreadyActive && options.toggleIfActive) {
         toggleCollapseSubject(tabId);
         updateStats();
+        renderSrsPanel();
         return;
       }
 
@@ -1242,6 +1608,7 @@
 
       applyPanelCollapse(tabId);
       updateStats();
+      renderSrsPanel();
     }
 
     function updateStats() {
@@ -1307,7 +1674,7 @@
 
     function isFolderOpen(subjectId, folderName) {
       const key = `${subjectId}::${folderName}`;
-      return !!openFoldersState[key]; // fechada por padrão; clica para abrir os conteúdos
+      return !!openFoldersState[key];
     }
 
     function toggleFolderOpen(subjectId, folderName) {
@@ -1366,6 +1733,21 @@
       const inFolder = !!options.inFolder;
       const displayNum = typeof options.displayIndex === 'number' ? options.displayIndex : (index + 1);
 
+      const srsStatus = getSrsDueStatus(data);
+      let srsChipHtml = '';
+      if (data.reviewed && data.srsStage) {
+        if (data.srsStage === 'done') {
+          srsChipHtml = `<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">30d OK</span>`;
+        } else {
+          const isDue = srsStatus === 'overdue' || srsStatus === 'today';
+          srsChipHtml = `
+            <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded ${isDue ? 'bg-amber-300 text-slate-950' : 'bg-slate-200 text-slate-700'}" title="Próxima revisão: ${formatDateKeyBR(data.nextReviewDate)}">
+              ${data.srsStage}d • ${formatDateKeyBR(data.nextReviewDate).slice(0, 5)}
+            </span>
+          `;
+        }
+      }
+
       const row = document.createElement('div');
       row.setAttribute('draggable', 'true');
       row.setAttribute('data-topic-index', index);
@@ -1396,20 +1778,23 @@
           </div>
         </div>
 
-        <div class="md:col-span-2 flex items-center justify-between md:justify-center">
-          <span class="text-xs font-semibold text-slate-500 md:hidden">Revisado:</span>
-          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              data-action="review"
-              data-id="${topic.id}"
-              ${data.reviewed ? 'checked' : ''}
-              class="w-5 h-5 rounded border-stone-300 text-red-700 accent-red-700 focus:ring-red-600 cursor-pointer"
-            />
-            <span class="text-xs font-semibold ${data.reviewed ? 'text-red-800' : 'text-slate-500'}">
-              ${data.reviewed ? 'Sim' : 'Não'}
-            </span>
-          </label>
+        <div class="md:col-span-2 flex flex-col items-end md:items-center justify-center gap-1">
+          <div class="w-full md:w-auto flex items-center justify-between md:justify-center gap-2">
+            <span class="text-xs font-semibold text-slate-500 md:hidden">Revisado:</span>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                data-action="review"
+                data-id="${topic.id}"
+                ${data.reviewed ? 'checked' : ''}
+                class="w-5 h-5 rounded border-stone-300 text-red-700 accent-red-700 focus:ring-red-600 cursor-pointer"
+              />
+              <span class="text-xs font-semibold ${data.reviewed ? 'text-red-800' : 'text-slate-500'}">
+                ${data.reviewed ? 'Sim' : 'Não'}
+              </span>
+            </label>
+          </div>
+          ${srsChipHtml ? `<div class="flex items-center gap-1">${srsChipHtml}</div>` : ''}
         </div>
 
         <div class="md:col-span-1 flex items-center justify-between md:justify-center">
@@ -1505,7 +1890,6 @@
         row.classList.remove('drag-over-top', 'drag-over-bottom');
         const fromIdx = activeDraggedTopic ? activeDraggedTopic.topicIndex : parseInt(e.dataTransfer.getData('text/plain'), 10);
         if (!isNaN(fromIdx) && fromIdx !== index) {
-          // Se soltar sobre um tópico dentro de uma pasta, herda a pasta dele; se soltar fora, remove a pasta
           const targetFolder = (subject.topics[index].folder || '').trim();
           subject.topics[fromIdx].folder = targetFolder;
           reorderTopicsInSubject(subjectId, fromIdx, index);
@@ -1556,7 +1940,7 @@
         return;
       }
 
-      // 1. Renderiza cada pasta como um bloco recolhível (clica no assunto -> abre os conteúdos)
+      // 1. Renderiza cada pasta como um bloco recolhível
       folders.forEach((folderName) => {
         const folderEntries = subject.topics
           .map((topic, originalIndex) => ({ topic, originalIndex }))
@@ -1564,13 +1948,9 @@
 
         const isOpen = isFolderOpen(subject.id, folderName);
         let folderRev = 0;
-        let folderDone = 0;
-        let folderCorrect = 0;
         folderEntries.forEach(({ topic }) => {
           const d = getTopicData(topic.id);
           if (d.reviewed) folderRev++;
-          folderDone += d.done;
-          folderCorrect += d.correct;
         });
         const folderPct = folderEntries.length > 0 ? Math.round((folderRev / folderEntries.length) * 100) : 0;
 
@@ -1613,7 +1993,6 @@
           });
         }
 
-        // Permitir arrastar um tópico solto diretamente para cima da pasta
         header.addEventListener('dragover', (e) => {
           if (!activeDraggedTopic || activeDraggedTopic.subjectId !== subject.id) return;
           e.preventDefault();
@@ -1690,8 +2069,10 @@
     function renderAppUI() {
       try {
         subjectsList = normalizeSubjectsList(subjectsList);
+        ensureSrsBackfill();
         ensureValidActiveTab();
         renderNavigation();
+        renderSrsPanel();
         renderPanelsContainer();
         updateStats();
       } catch (err) {
@@ -1713,7 +2094,11 @@
       const data = getTopicData(id);
 
       if (action === 'review') {
-        data.reviewed = target.checked;
+        if (target.checked) {
+          initSrsForTopic(id);
+        } else {
+          clearSrsForTopic(id);
+        }
       } else if (action === 'done') {
         const val = Math.max(0, parseInt(target.value, 10) || 0);
         data.done = val;
@@ -1726,6 +2111,7 @@
 
       saveAllData();
       renderSubjectList(activeTab);
+      renderSrsPanel();
       updateStats();
     });
 
@@ -1736,6 +2122,7 @@
         currentSubject.topics.forEach((t) => delete state[t.id]);
         saveAllData();
         renderSubjectList(activeTab);
+        renderSrsPanel();
         updateStats();
       }
     });
@@ -1988,7 +2375,6 @@
           </div>
         `;
 
-        // Drag & Drop dentro do modal
         tRow.addEventListener('dragstart', (e) => {
           if (e.target && e.target.tagName === 'INPUT') {
             e.preventDefault();
@@ -2029,7 +2415,6 @@
           modalDragSrcIdx = null;
         });
 
-        // Editar pasta do tópico
         const folderSelect = tRow.querySelector('[data-topic-folder-select]');
         if (folderSelect) {
           folderSelect.addEventListener('change', () => {
@@ -2052,7 +2437,6 @@
           });
         }
 
-        // Editar texto do tópico ao sair do campo ou apertar Enter
         const topicInput = tRow.querySelector('[data-edit-topic-index]');
         topicInput.addEventListener('change', () => {
           const newVal = topicInput.value.trim();
@@ -2071,7 +2455,6 @@
           }
         });
 
-        // Botões ↑, ↓ e Excluir tópico
         tRow.querySelector('[data-topic-up]').addEventListener('click', () => {
           if (tIdx > 0) {
             const [moved] = selectedSubj.topics.splice(tIdx, 1);
@@ -2106,12 +2489,10 @@
       });
     }
 
-    // Botões e ações do Modal
     document.getElementById('btn-open-editor').addEventListener('click', () => openEditorModal(activeTab));
     document.getElementById('btn-close-editor').addEventListener('click', closeEditorModal);
     document.getElementById('btn-done-editor').addEventListener('click', closeEditorModal);
 
-    // Criar nova matéria
     function handleAddSubject() {
       const input = document.getElementById('new-subject-input');
       const title = input.value.trim();
@@ -2141,7 +2522,6 @@
       }
     });
 
-    // Salvar novo nome da matéria
     function handleSaveSubjectTitle() {
       const subj = getSubjectById(editorSelectedSubjectId);
       if (!subj) return;
@@ -2162,7 +2542,6 @@
       }
     });
 
-    // Excluir matéria
     document.getElementById('btn-delete-subject').addEventListener('click', () => {
       const idx = subjectsList.findIndex((s) => s.id === editorSelectedSubjectId);
       if (idx === -1) return;
@@ -2179,7 +2558,6 @@
       renderAppUI();
     });
 
-    // Adicionar tópico exclusivamente na matéria selecionada
     function handleAddTopic() {
       const subj = getSubjectById(editorSelectedSubjectId);
       if (!subj) return;
@@ -2212,7 +2590,6 @@
       }
     });
 
-    // Restaurar matérias padrão
     document.getElementById('btn-restore-defaults').addEventListener('click', () => {
       if (confirm('Deseja restaurar as 3 matérias originais do edital? Suas questões já respondidas nos tópicos originais serão preservadas.')) {
         subjectsList = cloneDefaultSubjects();
